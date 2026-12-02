@@ -1,0 +1,20 @@
+# Step 1 - voice input
+faster-whisper>=1.0
+sounddevice>=0.4
+numpy
+# Step 2 - voice output (mouth)
+pyttsx3>=2.90
+# Step 3 - screen vision (eyes)
+mss>=9.0
+pillow
+requests
+# Step 4 - mouse/keyboard + Windows UI Automation (hands)
+pyautogui
+pyperclip
+pywinauto
+
+# Step 6 - browser
+playwright
+
+# Exact volume control (optional: without it, volume uses the media keys)
+pycaw

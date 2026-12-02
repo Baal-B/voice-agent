@@ -1,0 +1,162 @@
+# Kitty – a voice-controlled computer-use agent
+
+Kitty is an AI agent that **controls a Windows computer from spoken commands**.
+It listens, looks at the screen, plans, and acts in apps, in the browser and on
+your files, step by step. Before anything risky, it asks for your confirmation.
+
+Everything runs **locally and for free** on a normal laptop (tested with an
+NVIDIA RTX 2050, 4 GB): no paid API, no cloud.
+
+> *"Open Paint and draw a red heart, filled in."*
+> *"Set the volume to 30%."*
+> *"Search for tulips on Wikipedia, then close the browser."*
+> *"Open the calculator and calculate 12 times 7."*
+
+<!-- Add a short demo GIF or video here: it's the best way to show the project. -->
+
+---
+
+## Features
+
+- **Voice in, voice out:** speech recognition with Whisper (`faster-whisper`), replies with the built-in Windows voice.
+- **Sees the screen:** reads every button, field and text through **Windows UI Automation**, and the vision model Qwen3-VL looks at screenshots when needed.
+- **Acts on the desktop:** opens and switches apps, clicks, types (any keyboard layout, accents included), drags, scrolls and presses keys.
+- **Browser:** its own Playwright-controlled browser (Microsoft Edge) for searching and navigating, or *your* browser (e.g. Opera) when you name it.
+- **Files:** create, open, list and search files and folders (English and French folder names).
+- **Drawing:** draws 15 shapes in Paint (heart, star, house, cat…), with colour and fill.
+- **Email (experimental):** prepares a Gmail message in your browser (recipient, subject, body, attachments) and only sends it after you confirm.
+- **Media:** exact volume, mute, play/pause, next track, screenshots.
+- **Interface:** a chat-widget window with an animated avatar, live status, a mic button, Stop, and Yes/No buttons for confirmations.
+
+<p align="center"><img src="docs/shapes.png" width="600" alt="The 15 shapes the agent can draw"></p>
+
+## How it works
+
+The agent follows a **Plan → Act → Check** loop, the ReAct pattern
+(Thought → Action → Observation):
+
+```mermaid
+flowchart LR
+    V[🎤 Voice] --> W[Whisper<br/>speech → text]
+    W --> S{Simple command?<br/>volume, mute…}
+    S -- yes --> F[Shortcut<br/>in code]
+    S -- no --> P[Planner<br/>numbered steps]
+    P --> O[Observe<br/>window, buttons,<br/>text, page]
+    O --> D[Decide<br/>one JSON action]
+    D --> G{Sensitive?}
+    G -- yes --> H[Ask the user]
+    G -- no --> A[Act<br/>tools in code]
+    H -- yes --> A
+    A --> O
+    D -- done --> C[Checker<br/>verify result]
+    C -- rejected --> O
+    C -- ok --> T[🔊 Answer]
+```
+
+1. **Plan:** the model splits the task into a few steps (and picks *desktop* or *browser* mode).
+2. **Observe:** the active window, open windows, the list of buttons and text from UI Automation, the web page's structure in the browser, and a screenshot on request.
+3. **Decide:** the model picks **one** action as JSON, for example `{"action": "click", "id": 12, "name": "Rouge"}`.
+4. **Act:** **code** carries out the action. The model only *requests* actions, it never runs them (function calling).
+5. **Check:** when the model says *done*, the result is verified: code checks that every plan step was done, then a checker reads the screen. A wrong answer such as "12 × 7 = 127" is rejected and retried.
+
+**Main design idea:** a small local model is good at deciding *what* to do and
+bad at precise actions. So precise work is done by deterministic code: exact
+button positions (UI Automation), drawing strokes, file operations, exact
+volume. The model only makes the decisions.
+
+## Safety
+
+- **Confirmation** before sending email, closing windows, deleting, *Don't save*
+  buttons, Task Manager, and typing in a terminal or the Run box.
+- **Guards in code:** the agent never types into its own window, never types in
+  File Explorer (where typing opens files by accident), and refuses actions with
+  missing or mismatched details (for example a click whose name doesn't match its id).
+- **Stops itself:** step limit, loop detection, *already done* detection,
+  and a **Stop** button. You can also move the mouse into a screen corner for an emergency stop.
+- **CAPTCHAs:** the agent stops and hands control back to you. It never tries to get around them.
+- Its own browser uses a **separate profile**, so it can't see your logins or passwords.
+
+## Requirements
+
+- **Windows 10/11** (UI Automation, Windows voice and Paint are Windows-specific)
+- **Python 3.10+**
+- **[Ollama](https://ollama.com)** with the Qwen3-VL model
+- A microphone. An NVIDIA GPU with 4 GB or more is recommended for the model (Whisper runs on the CPU).
+
+## Installation
+
+```bash
+git clone https://github.com/<your-username>/<your-repo>.git
+cd <your-repo>
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+ollama pull qwen3-vl:4b-instruct-q4_K_M
+```
+
+Whisper `small` (about 460 MB) downloads automatically on the first run.
+
+**Avatar (optional):** put a folder named `avatar` in the project folder with
+`icon.gif` and subfolders `hi/`, `listening/`, `working/`, `done/`, `stuck/` and
+`bye/` containing GIF animations. Without it, a simple drawn face is used.
+
+## Usage
+
+```bash
+python gui.py                 # the chat-widget interface (recommended)
+python brain.py               # terminal, typed commands
+python brain.py --voice       # terminal, spoken commands
+python browser.py             # test web tasks only
+python list_elements.py       # print the button names Windows sees in any window
+```
+
+## Configuration
+
+| Setting | File | Default |
+|---|---|---|
+| `MODEL` (Ollama model) | `brain.py` | `qwen3-vl:4b-instruct-q4_K_M` |
+| `WHISPER_MODEL` | `gui.py` | `small` (`base` is faster) |
+| `AGENT_NAME` | `gui.py` | `Kitty` |
+| `AVATAR_DIR` | `gui.py` | found automatically |
+| `EMAIL_BROWSER` | `gmail.py` | `Opera` |
+| `BROWSER_LANGUAGE` | `browser.py` | `en-US` |
+
+## Project structure
+
+| File | Role |
+|---|---|
+| `gui.py` | Chat-widget interface; runs the agent in a background thread |
+| `brain.py` | The agent: planner, decision loop, checker, safety rules, shortcuts |
+| `stt.py` | Speech to text (faster-whisper) |
+| `tts.py` | Text to speech (Windows SAPI) |
+| `vision.py` | Screenshots and Qwen3-VL via Ollama |
+| `hands.py` | Mouse, keyboard, windows, and the UI Automation element list |
+| `browser.py` | The web agent (Playwright) |
+| `files.py` | File actions: create, open, list, find, screenshot |
+| `draw.py` | Shapes, canvas detection, and mouse strokes for Paint |
+| `gmail.py` | Email through Gmail in your browser |
+| `volume.py` | Exact volume control |
+| `list_elements.py` | Debugging tool: lists a window's elements |
+
+## What I learned
+
+The project was built and debugged step by step, reading the agent's
+step-by-step logs after each test:
+
+- **Pure vision wasn't enough:** a 2B/4B model often missed small icons, while UI Automation gives exact positions.
+- **Screenshots only on demand** made steps **2–3× faster** with no loss of accuracy.
+- **Plan first + typing instead of clicking** cut a calculator task from 9 error-prone clicks to **3 steps**.
+- **Checks in code beat checks by the model:** the checker model was sometimes too strict and sometimes too lenient, so deterministic checks (plan tracking, before/after pixel comparison, results that prove themselves) made the agent reliable.
+- **Small models copy examples** from their prompt. Removing concrete examples stopped the planner from inventing tasks.
+
+## Limitations
+
+- No long-term memory: each task starts fresh.
+- Built for a French-language Windows. English works, other languages may need new button names.
+- A small local model is slow (about 5–15 s per step) and still makes mistakes. The guardrails keep those mistakes safe, but not every task succeeds.
+- Email and Gmail automation depend on Gmail's page layout and are experimental.
+
+## Tech stack
+
+Python · faster-whisper · Qwen3-VL (Ollama) · pywinauto (UI Automation) ·
+PyAutoGUI · Playwright · Tkinter · Pillow · NumPy · mss · pycaw

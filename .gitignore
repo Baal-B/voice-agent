@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# The agent browser's profile: cookies and logins - never upload
+browser_profile/
+
+# Screenshots and debug pictures the agent saves
+shots/
+guess.png
+
+# Avatar animations: third-party art, check the licence before sharing
+avatar/
+
+# Editors / OS
+.vscode/
+*.code-workspace
+Thumbs.db
+desktop.ini
+
+# Secrets, if any are added later
+.env
+*.key
